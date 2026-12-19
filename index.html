@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>搶單喊單</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #101418; color: #f2f5f7;
+    font-family: -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif;
+    padding: 20px 16px 32px;
+  }
+  h1 { font-size: 26px; margin-bottom: 16px; }
+  #order {
+    background: #3a2320; border: 1px solid #6e443c; border-radius: 14px;
+    padding: 16px; font-size: 19px; line-height: 1.55;
+    white-space: pre-wrap; word-break: break-word; margin-bottom: 22px;
+  }
+  #go {
+    display: block; width: 100%; padding: 22px 10px;
+    font-size: 24px; font-weight: 700; color: #fff;
+    background: #1faa55; border: none; border-radius: 16px; cursor: pointer;
+  }
+  #go:active { background: #178a44; }
+  #err {
+    background: #3a2320; border: 1px solid #6e443c; border-radius: 14px;
+    padding: 16px; font-size: 19px; line-height: 1.55;
+  }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<h1>搶單喊單</h1>
+
+<div id="main" class="hidden">
+  <div id="order"></div>
+  <button id="go">📋 複製並開啟群組</button>
+</div>
+
+<div id="err" class="hidden">沒有收到訂單資料，請回 Telegram 重新點按鈕</div>
+
+<script>
+(function () {
+  function b64urlDecode(s) {
+    s = String(s).replace(/-/g, "+").replace(/_/g, "/");
+    while (s.length % 4) s += "=";
+    var bin = atob(s);
+    var bytes = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    return new TextDecoder("utf-8").decode(bytes);
+  }
+  function parsePayload(raw) {
+    if (!raw) return null;
+    try {
+      var obj = JSON.parse(b64urlDecode(raw));
+      if (obj && typeof obj.t === "string" && obj.t &&
+          typeof obj.g === "string" && obj.g) return obj;
+    } catch (e) {}
+    return null;
+  }
+  function findData() {
+    var cands = [];
+    try { cands.push(new URLSearchParams(location.search).get("d")); } catch (e) {}
+    if (location.hash && location.hash.length > 1)
+      cands.push(location.hash.slice(1));
+    for (var i = 0; i < cands.length; i++) {
+      var d = parsePayload(cands[i]);
+      if (d) return d;
+    }
+    return null;
+  }
+  function copyText(text) {
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      return navigator.clipboard.writeText(text).catch(function () {
+        fallbackCopy(text);
+      });
+    }
+    fallbackCopy(text);
+    return Promise.resolve();
+  }
+  function fallbackCopy(text) {
+    try {
+      var ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      document.body.removeChild(ta);
+    } catch (e) {}
+  }
+
+  var data = findData();
+  var main = document.getElementById("main");
+  var err = document.getElementById("err");
+  if (!data) {
+    err.classList.remove("hidden");
+    return;
+  }
+  main.classList.remove("hidden");
+  document.getElementById("order").textContent = data.t;
+
+  // 載入先自動複製一次（瀏覽器若因無手勢擋下，靜默略過，點按鈕時必再複製）
+  try { copyText(data.t); } catch (e) {}
+
+  var btn = document.getElementById("go");
+  btn.addEventListener("click", function () {
+    copyText(data.t).then(function () {
+      btn.textContent = "✅ 已複製，正在開啟群組…";
+      setTimeout(function () { location.href = data.g; }, 150);
+    });
+  });
+})();
+</script>
+</body>
+</html>
